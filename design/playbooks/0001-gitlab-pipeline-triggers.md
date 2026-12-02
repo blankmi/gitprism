@@ -79,6 +79,22 @@ Combining these isn't redundant effort — each covers a gap the others leave: p
 gives free coverage tied to source activity, manual gives immediacy on demand,
 schedule guarantees an upper bound on staleness regardless of either.
 
+# Job commands
+
+Per [decisions/0054](../decisions/0054-mirror-only-work-can-be-scoped-per-run.md),
+only the pushed branch's own pipeline mirrors a mirror-only branch, so unrelated
+pushes and the backstop jobs leave a branch deleted on dest absent. A retry of
+that branch's push pipeline can still recreate it:
+
+* **Branch push job**, restricted to `$CI_PIPELINE_SOURCE == "push" &&
+  $CI_COMMIT_BRANCH` (tag, merge-request and other pipelines don't run it):
+  `gitprism sync --mirror "$CI_COMMIT_BRANCH"`.
+* **Scheduled and manual backstop jobs:** `gitprism sync --no-mirror`.
+  Configured branches still sync both directions.
+* **Manual recovery of a mirror-only branch** (e.g. its push pipeline failed):
+  a separate, explicit `gitprism sync --mirror <branch>`. The schedule does not
+  catch it up.
+
 # Known problems
 
 Symptoms specific to GitLab Runner's environment, not gitprism itself.

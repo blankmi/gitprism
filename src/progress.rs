@@ -368,6 +368,11 @@ impl Reporter {
         }
     }
 
+    #[cfg(test)]
+    pub fn total(&self) -> u64 {
+        self.bar.length().unwrap_or(0)
+    }
+
     /// Updates the pinned bar's message with the branch/direction/step
     /// currently in flight, replacing today's "in progress" `eprintln!` call
     /// sites (e.g. "fetching dest ..."). When stderr isn't a terminal the bar
