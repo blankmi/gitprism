@@ -3482,3 +3482,18 @@ tagged commit and `publish` depends on it (#33); a dispatched release of
 v0.1.11 failed the gate and skipped `publish`. Playbook 0002 "Publication"
 updated. Decision 0025 unchanged. Plan:
 `docs/plans/2026-10-29/SEC-001-ctutils-rustsec-2026-0385.md`.
+
+## 2026-12-02 — SEC-002: libz-sys RUSTSEC-2026-0544
+
+[RUSTSEC-2026-0544](https://rustsec.org/advisories/RUSTSEC-2026-0544.html)
+(`libz-sys` 1.1.25–1.1.32, via `libgit2-sys` ← `git2`; heap overflow in
+zlib's `gzprintf`/`gzvprintf` after a stalled non-blocking `gzwrite`) affected
+v0.1.12–v0.1.14 and failed the dependency audit on `main`. Fixed by `libz-sys`
+1.1.33. libgit2 1.9.6's sources call no `gz*` file API (only zlib's
+stream `inflate`/`deflate`), so no known path reaches the overflow. Tags and
+artifacts are unchanged.
+
+Same change: `rustix` 1.1.6
+([RUSTSEC-2026-0486](https://rustsec.org/advisories/RUSTSEC-2026-0486.html),
+unsound xattr functions; dev-only via `tempfile`) and `pin-project-lite`
+0.2.19 (0.2.17 was yanked).
