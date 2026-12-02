@@ -3487,10 +3487,11 @@ updated. Decision 0025 unchanged. Plan:
 
 [RUSTSEC-2026-0544](https://rustsec.org/advisories/RUSTSEC-2026-0544.html)
 (`libz-sys` 1.1.25–1.1.32, via `libgit2-sys` ← `git2`; heap overflow in
-zlib's `gzprintf`/`gzvprintf` after a stalled non-blocking `gzwrite`) affected
-v0.1.12–v0.1.14 and failed the dependency audit on `main`. Fixed by `libz-sys`
-1.1.33. libgit2 1.9.6's sources call no `gz*` file API (only zlib's
-stream `inflate`/`deflate`), so no known path reaches the overflow. Tags and
+zlib's `gzprintf`/`gzvprintf` after a stalled non-blocking `gzwrite`) failed
+the dependency audit on `main`. The lockfiles of v0.1.0–v0.1.14 pinned an
+affected `libz-sys` version. Fixed by `libz-sys` 1.1.33. No `gz*` file API
+call was found in libgit2 1.9.6's sources, the `git2` bindings or gitprism, so
+no known path reaches the overflow. Tags and
 artifacts are unchanged.
 
 Same change: `rustix` 1.1.6
