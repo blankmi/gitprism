@@ -34,6 +34,7 @@ mod policy_check;
 mod recreate;
 mod run_entrypoint;
 mod scheduling;
+mod scope;
 mod source_to_dest;
 
 fn add_commit(repo: &Repository, branch: &str, files: &[(&str, &str)]) -> Oid {

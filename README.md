@@ -144,7 +144,7 @@ installer and package-manager integrations are optional.
   branch for operator review.
 * **source → dest mirrors every branch automatically.** No per-branch config
   needed on this side — a new branch on source starts syncing to dest the
-  moment it exists.
+  moment it exists. A run can limit this to named branches (`sync --mirror`).
 * **dest → source is an explicit, configured list of branches** — the
   branches on dest whose independent changes should flow back into source.
 * **Real conflicts hard-stop the whole run.** If dest and source
@@ -380,6 +380,12 @@ gitprism sync --recreate-dest <branch>
 ```
 
 The flag applies to that run only and never touches an existing ref.
+
+`--mirror <branch>` (repeatable) limits the run's `source → dest` work for
+mirror-only branches (not in `.gitprism.toml`) to the named ones; `--no-mirror`
+skips every mirror-only branch. Configured branches always sync both
+directions. A mirror-only branch deleted on dest can be recreated only by a run
+whose scope includes it.
 
 See [`design/playbooks/0001-gitlab-pipeline-triggers.md`](design/playbooks/0001-gitlab-pipeline-triggers.md)
 for a suggested GitLab CI trigger setup (gitprism itself doesn't care what

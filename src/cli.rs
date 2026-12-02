@@ -53,6 +53,17 @@ pub enum Commands {
         /// to this run only.
         #[arg(long = "recreate-dest", value_name = "BRANCH")]
         recreate_dest: Vec<String>,
+
+        /// Limit this run's source→dest work for mirror-only branches to
+        /// BRANCH (decisions/0054). Repeatable; configured branches always
+        /// sync both directions.
+        #[arg(long = "mirror", value_name = "BRANCH", conflicts_with = "no_mirror")]
+        mirror: Vec<String>,
+
+        /// Skip source→dest work for every mirror-only branch this run
+        /// (decisions/0054); configured branches still sync both directions.
+        #[arg(long = "no-mirror")]
+        no_mirror: bool,
     },
 
     /// Reproduce a dest<->source conflict and hand off to normal git
@@ -129,10 +140,59 @@ mod tests {
     #[test]
     fn sync_is_a_recognized_subcommand_with_no_arguments_of_its_own() {
         let cli = Cli::try_parse_from(["gitprism", "sync"]).unwrap();
-        let Commands::Sync { recreate_dest } = cli.command else {
+        let Commands::Sync {
+            recreate_dest,
+            mirror,
+            no_mirror,
+        } = cli.command
+        else {
             panic!("expected sync command");
         };
         assert!(recreate_dest.is_empty());
+        assert!(mirror.is_empty());
+        assert!(!no_mirror);
+    }
+
+    #[test]
+    fn sync_accepts_a_repeatable_mirror_flag() {
+        let cli =
+            Cli::try_parse_from(["gitprism", "sync", "--mirror", "a", "--mirror", "b"]).unwrap();
+        let Commands::Sync {
+            mirror, no_mirror, ..
+        } = cli.command
+        else {
+            panic!("expected sync command");
+        };
+        assert_eq!(mirror, ["a", "b"]);
+        assert!(!no_mirror);
+    }
+
+    #[test]
+    fn sync_accepts_no_mirror() {
+        let cli = Cli::try_parse_from(["gitprism", "sync", "--no-mirror"]).unwrap();
+        let Commands::Sync { no_mirror, .. } = cli.command else {
+            panic!("expected sync command");
+        };
+        assert!(no_mirror);
+    }
+
+    #[test]
+    fn sync_rejects_mirror_together_with_no_mirror() {
+        let error = Cli::try_parse_from(["gitprism", "sync", "--mirror", "x", "--no-mirror"])
+            .expect_err("--mirror and --no-mirror must conflict");
+        assert_eq!(error.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn sync_mirror_flags_help_says_mirror_only() {
+        use clap::CommandFactory;
+        let command = Cli::command();
+        let sync = command.find_subcommand("sync").unwrap();
+        for id in ["mirror", "no_mirror"] {
+            let arg = sync.get_arguments().find(|arg| arg.get_id() == id).unwrap();
+            let help = arg.get_help().unwrap().to_string();
+            assert!(help.contains("mirror-only"), "{id}: {help}");
+        }
     }
 
     #[test]
@@ -148,7 +208,7 @@ mod tests {
             "a",
         ])
         .unwrap();
-        let Commands::Sync { recreate_dest } = cli.command else {
+        let Commands::Sync { recreate_dest, .. } = cli.command else {
             panic!("expected sync command");
         };
         assert_eq!(recreate_dest, ["a", "b", "a"]);

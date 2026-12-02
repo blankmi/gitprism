@@ -3498,3 +3498,25 @@ Same change: `rustix` 1.1.6
 ([RUSTSEC-2026-0486](https://rustsec.org/advisories/RUSTSEC-2026-0486.html),
 unsound xattr functions; dev-only via `tempfile`) and `pin-project-lite`
 0.2.19 (0.2.17 was yanked).
+
+## 2026-12-02 — decision 0054: mirror-only work can be scoped per run
+
+Recorded [decisions/0054](decisions/0054-mirror-only-work-can-be-scoped-per-run.md)
+and implemented it. `sync` gains `--mirror <BRANCH>` (repeatable) and
+`--no-mirror` (`SyncOptions::mirror_scope`). Only the source→dest work list is
+filtered (`source_to_dest_work`); the mapping index still receives every source
+branch. Playbooks/0001 gains job commands; README documents the flags.
+
+Tests in `src/commands/sync/tests/scope.rs` and `src/cli.rs`, written first;
+all but Test 6 failed before the change. Test 6 (scoped child anchors on an
+out-of-scope parent's mapping) already passed and guards the index input.
+Test 7a: `--mirror child` replays the shared commit itself; the later
+`--mirror parent` gets a 0044 alias on the child's projection. Test 7b,
+derived from decisions/0052 before writing it: the existing parent's tip is
+its own content-changing projection, so `A = {T}`, `G = T` and the lineage is
+the child's projection of the pending commit; the parent fast-forwards to an
+alias on it naming that commit. Observed as derived.
+
+Verification: `cargo test --workspace --all-features --locked` (477 unit + 4
+CLI), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
+--all-features --locked -- -D warnings` and `git diff --check` all pass.

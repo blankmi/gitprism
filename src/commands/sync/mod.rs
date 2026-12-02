@@ -234,17 +234,34 @@ pub(crate) fn run(cwd: &Path, config_path: &Path) -> Result<()> {
     run_with(cwd, config_path, &secrets)
 }
 
-/// Per-invocation operator requests that are not policy (decisions/0053).
+/// Per-invocation operator requests that are not policy (decisions/0053,
+/// decisions/0054).
 #[derive(Debug, Default)]
 pub(crate) struct SyncOptions {
     pub(crate) recreate_dest: std::collections::BTreeSet<String>,
+    pub(crate) mirror_scope: MirrorScope,
+}
+
+/// Which mirror-only branches get source→dest work this run (decisions/0054).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) enum MirrorScope {
+    #[default]
+    All,
+    Only(std::collections::BTreeSet<String>),
+    None,
 }
 
 impl SyncOptions {
     pub(crate) fn new(recreate_dest: impl IntoIterator<Item = String>) -> Self {
         Self {
             recreate_dest: recreate_dest.into_iter().collect(),
+            mirror_scope: MirrorScope::All,
         }
+    }
+
+    pub(crate) fn with_mirror_scope(mut self, mirror_scope: MirrorScope) -> Self {
+        self.mirror_scope = mirror_scope;
+        self
     }
 }
 
@@ -261,6 +278,25 @@ pub(crate) enum DestToSourceOutcome {
 /// [`run`] with `--recreate-dest` for each of `branches`.
 #[cfg(test)]
 pub(crate) fn run_recreating(cwd: &Path, config_path: &Path, branches: &[&str]) -> Result<()> {
+    run_with_fixture_options(
+        cwd,
+        config_path,
+        &SyncOptions::new(branches.iter().map(|branch| (*branch).to_owned())),
+    )
+}
+
+/// [`run`] with a mirror-only scope (decisions/0054).
+#[cfg(test)]
+pub(crate) fn run_scoped(cwd: &Path, config_path: &Path, scope: MirrorScope) -> Result<()> {
+    run_with_fixture_options(
+        cwd,
+        config_path,
+        &SyncOptions::default().with_mirror_scope(scope),
+    )
+}
+
+#[cfg(test)]
+fn run_with_fixture_options(cwd: &Path, config_path: &Path, options: &SyncOptions) -> Result<()> {
     let source_root = Repository::discover(cwd)
         .ok()
         .and_then(|repo| repo.workdir().map(Path::to_path_buf))
@@ -274,11 +310,41 @@ pub(crate) fn run_recreating(cwd: &Path, config_path: &Path, branches: &[&str]) 
         &resolved_config_path,
         &source_root.join(exclude::FILENAME),
     );
-    run_with_options(
-        cwd,
-        config_path,
-        &secrets,
-        &SyncOptions::new(branches.iter().map(|branch| (*branch).to_owned())),
+    run_with_options(cwd, config_path, &secrets, options)
+}
+
+/// decisions/0054: configured branches are never scoped out.
+pub(crate) fn source_to_dest_work(
+    source_branches: &[String],
+    configured: &[String],
+    scope: &MirrorScope,
+) -> Vec<String> {
+    source_branches
+        .iter()
+        .filter(|branch| {
+            configured.contains(branch)
+                || match scope {
+                    MirrorScope::All => true,
+                    MirrorScope::Only(named) => named.contains(*branch),
+                    MirrorScope::None => false,
+                }
+        })
+        .cloned()
+        .collect()
+}
+
+pub(crate) fn run_reporter(
+    configured: &[String],
+    work: &[String],
+    skipped: &[SkippedSourceBranch],
+) -> Reporter {
+    Reporter::new(
+        configured.len() + work.len() + skipped.len(),
+        configured
+            .iter()
+            .map(String::as_str)
+            .chain(work.iter().map(String::as_str))
+            .chain(skipped.iter().map(|skipped| skipped.display_name.as_str())),
     )
 }
 
@@ -297,6 +363,17 @@ fn appeared_during_recreation_message(branch: &str) -> String {
         "{branch:?} halted — dest's {branch:?} appeared during `--recreate-dest` and was left \
          unchanged; rerun without the flag to import and resume"
     )
+}
+
+/// decisions/0054: checked before any lock, fetch or push.
+fn validate_mirror_scope(scope: &MirrorScope) -> Result<()> {
+    if let MirrorScope::Only(named) = scope {
+        for branch in named {
+            git::validate_branch_name(branch)
+                .with_context(|| format!("`--mirror` value {branch:?}"))?;
+        }
+    }
+    Ok(())
 }
 
 /// decisions/0053: every requested name is checked before any lock, fetch
@@ -371,6 +448,7 @@ pub(crate) fn run_with_options(
     // above by `load_run_policy`, and never re-read per branch or per commit.
     let ignore_raw = verified_policy.ignore_raw;
     validate_recreate_requests(&repo, &config, options)?;
+    validate_mirror_scope(&options.mirror_scope)?;
     let _operation_lock = crate::lock::OperationLock::acquire(&repo)?;
 
     // Checked once per run, not once per merge (decisions/0016) — an
@@ -379,25 +457,17 @@ pub(crate) fn run_with_options(
     // needs merging.
     git::ensure_merge_tree_supported()?;
 
-    // Listed here — before either phase runs — purely to size the progress
-    // bar's total (decisions/0020, point 3): `n = config.branches.len() +
-    // source_branches.len()` has to be known from the very first line, not
-    // discovered mid-run the way this listing used to happen (immediately
-    // before the source→dest loop below, and only there). The listing itself
-    // is unchanged, just moved earlier and reused below rather than repeated.
+    // Listed here — before either phase runs — to size the progress bar's
+    // total (decisions/0020, point 3) from the very first line. The full
+    // listing still feeds the mapping index below; only the source→dest work
+    // list is scoped (decisions/0054).
     let (source_branches, skipped_source_branches) = list_source_branches(&repo)?;
-    let reporter = Reporter::new(
-        config.branches.len() + source_branches.len() + skipped_source_branches.len(),
-        config
-            .branches
-            .iter()
-            .map(String::as_str)
-            .chain(source_branches.iter().map(String::as_str))
-            .chain(
-                skipped_source_branches
-                    .iter()
-                    .map(|skipped| skipped.display_name.as_str()),
-            ),
+    let source_to_dest_branches =
+        source_to_dest_work(&source_branches, &config.branches, &options.mirror_scope);
+    let reporter = run_reporter(
+        &config.branches,
+        &source_to_dest_branches,
+        &skipped_source_branches,
     );
 
     // Reported up front, before either phase runs, so a per-branch listing
@@ -485,7 +555,7 @@ pub(crate) fn run_with_options(
     // index — is shared across every branch below. Select the next branch
     // from the nearest exact mapping so a parent projection is available to
     // its child later in this run (decisions/0046).
-    let mut remaining_branches = source_branches.clone();
+    let mut remaining_branches = source_to_dest_branches;
     // decisions/0053: removed before scheduling, so a halted branch is
     // neither recreated implicitly nor a source of secondary errors.
     if !halted_in_dest_to_source.is_empty() {
