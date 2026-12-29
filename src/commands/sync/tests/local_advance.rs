@@ -44,6 +44,68 @@ fn staged_checked_out_branch_fails_preflight_before_push() {
 }
 
 #[test]
+fn refused_preflight_leaves_an_intent_to_add_entry_unstaged() {
+    let (dir, repo, first, second) = repository_with_commits();
+    repo.reference("refs/heads/main", first, true, "restore test branch")
+        .unwrap();
+    repo.checkout_tree(
+        repo.find_commit(first).unwrap().as_object(),
+        Some(git2::build::CheckoutBuilder::new().force()),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("empty.txt"), "").unwrap();
+    let added = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir.path())
+        .args(["add", "--intent-to-add", "empty.txt"])
+        .status()
+        .unwrap();
+    assert!(added.success());
+    let index_path = repo.path().join("index");
+    let before = std::fs::read(&index_path).unwrap();
+
+    let error = preflight_local_source_branch(&repo, "main", second).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("local working-tree or index changes")
+    );
+    assert!(
+        std::fs::read(&index_path).unwrap() == before,
+        "a refused preflight must not rewrite the operator's index"
+    );
+}
+
+#[test]
+fn collision_check_leaves_an_intent_to_add_entry_unstaged() {
+    let (dir, repo, first, second) = repository_with_commits();
+    repo.reference("refs/heads/main", first, true, "restore test branch")
+        .unwrap();
+    repo.checkout_tree(
+        repo.find_commit(first).unwrap().as_object(),
+        Some(git2::build::CheckoutBuilder::new().force()),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("empty.txt"), "").unwrap();
+    let added = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir.path())
+        .args(["add", "--intent-to-add", "empty.txt"])
+        .status()
+        .unwrap();
+    assert!(added.success());
+    let index_path = repo.path().join("index");
+    let before = std::fs::read(&index_path).unwrap();
+
+    crate::commands::sync::local_advance::reject_colliding_untracked_paths(&repo, "main", second)
+        .unwrap();
+    assert!(
+        std::fs::read(&index_path).unwrap() == before,
+        "the collision check must not rewrite the operator's index"
+    );
+}
+
+#[test]
 fn unrelated_untracked_file_is_allowed_by_preflight() {
     let (dir, repo, first, second) = repository_with_commits();
     repo.reference("refs/heads/main", first, true, "restore test branch")

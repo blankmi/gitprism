@@ -91,6 +91,7 @@ fn run_with_remove_file(
             cwd.display()
         )
     })?;
+    crate::commands::ensure_sha1_object_format(&repo)?;
     let source_root = repo
         .workdir()
         .context("gitprism setup requires a repo with a working tree, not a bare repo")?
@@ -1076,6 +1077,51 @@ mod tests {
         )
         .unwrap();
         file
+    }
+
+    #[test]
+    fn run_rejects_a_sha256_repository_leaving_refs_and_checkout_unchanged() {
+        let dest_dir = tempdir().unwrap();
+        crate::testutil::sha256_repo_with_a_commit(dest_dir.path());
+
+        let source_dir = tempdir().unwrap();
+        let cloned = std::process::Command::new("git")
+            .args(["clone", "--quiet"])
+            .arg(dest_dir.path())
+            .arg(source_dir.path())
+            .status()
+            .unwrap();
+        assert!(cloned.success());
+        fs::write(source_dir.path().join(exclude::FILENAME), "ignored.txt\n").unwrap();
+        let config = write_config(&dest_dir.path().display().to_string(), &["main"]);
+
+        let git_output = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .arg("-C")
+                .arg(source_dir.path())
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(output.status.success());
+            output.stdout
+        };
+        let state = || {
+            (
+                git_output(&["for-each-ref"]),
+                git_output(&["symbolic-ref", "HEAD"]),
+                git_output(&["status", "--porcelain", "--untracked-files=all"]),
+            )
+        };
+        let before = state();
+
+        let error =
+            run(source_dir.path(), config.path()).expect_err("a SHA-256 repository must fail");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("only supports SHA-1 repositories"),
+            "expected the object-format error, got: {message}"
+        );
+        assert_eq!(state(), before);
     }
 
     #[test]

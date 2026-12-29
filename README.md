@@ -168,6 +168,9 @@ gitprism calls out to real `git` for push/fetch/cherry-pick rather than
 reimplementing network or working-tree operations. Git 2.45 is required for
 the raw-tree `git merge-tree` interface used by synchronization.
 
+Only SHA-1 repositories are supported; `setup`, `sync` and `resolve` refuse a
+SHA-256 repository before changing anything.
+
 Git subprocesses are noninteractive (`stdin` is closed and
 `GIT_TERMINAL_PROMPT=0`) and have a 300-second deadline. Operators running
 slow, trusted Git transports may set `GITPRISM_GIT_TIMEOUT_SECONDS` to an

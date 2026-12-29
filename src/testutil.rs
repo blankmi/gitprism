@@ -80,6 +80,35 @@ pub(crate) fn bare_repo_with_a_commit_on(dir: &Path, branch: &str, files: &[(&st
     oid
 }
 
+/// A SHA-256 repo with one commit on `main` and a clean checkout.
+pub(crate) fn sha256_repo_with_a_commit(dir: &Path) {
+    std::fs::write(dir.join("a.txt"), "a\n").unwrap();
+    for args in [
+        &["init", "--quiet", "--object-format=sha256", "-b", "main"][..],
+        &["add", "a.txt"],
+        &[
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--quiet",
+            "-m",
+            "initial",
+        ],
+    ] {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(dir)
+            .args(args)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?} failed");
+    }
+}
+
 /// `source_url` only actually gets dereferenced (fetched from or pushed to)
 /// when a pair has something dest→source needs to push — plenty of tests
 /// never reach that path and pass `"unused"`, same convention `setup`'s own

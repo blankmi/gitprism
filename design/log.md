@@ -3520,3 +3520,22 @@ alias on it naming that commit. Observed as derived.
 Verification: `cargo test --workspace --all-features --locked` (477 unit + 4
 CLI), `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets
 --all-features --locked -- -D warnings` and `git diff --check` all pass.
+
+## 2026-12-29 — SEC-003: git2 0.22 for RUSTSEC-2026-0706
+
+[RUSTSEC-2026-0706](https://rustsec.org/advisories/RUSTSEC-2026-0706.html)
+(`git2` < 0.22.0, undefined behavior in `DiffBinaryFile::data()`) failed the
+dependency policy. gitprism does not use `DiffBinaryFile`. Fixed by `git2`
+0.22.0, which moves the bundled libgit2 from 1.9.6 to 2.0.0. Two libgit2 2.0
+changes needed a guard to keep existing behavior:
+
+* Status refreshes the index by default. A refused `sync` preflight turned an
+  empty intent-to-add file into a staged one. Both status calls in
+  `sync/local_advance.rs` set `update_index(false)`.
+* SHA-256 repositories open successfully; with libgit2 1.9 discovery rejected
+  them. Marker trailers and git output are parsed as SHA-1 object IDs, so
+  `setup` could write a graft that `sync` cannot read. `setup`, `sync` and
+  `resolve` check the object format right after discovery and refuse anything
+  but SHA-1. SHA-256 support remains out of scope.
+
+Each guard has regression tests that fail without it.

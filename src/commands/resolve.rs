@@ -139,6 +139,7 @@ pub fn run_with_direction(
             cwd.display()
         )
     })?;
+    crate::commands::ensure_sha1_object_format(&repo)?;
     let state_key = secrets.state_key()?;
     let source_root = repo
         .workdir()
@@ -2160,6 +2161,20 @@ mod tests {
         assert!(
             find_source_to_dest_operation(&source_repo, "main", &marker::test_key()).is_err(),
             "a refused resolve must not leave an in-progress operation behind"
+        );
+    }
+
+    #[test]
+    fn run_rejects_a_sha256_repository() {
+        let dir = tempdir().unwrap();
+        crate::testutil::sha256_repo_with_a_commit(dir.path());
+
+        let error = run(dir.path(), Path::new(".gitprism.toml"), "main", false)
+            .expect_err("a SHA-256 repository must fail");
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("only supports SHA-1 repositories"),
+            "expected the object-format error, got: {message}"
         );
     }
 
