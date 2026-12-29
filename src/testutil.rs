@@ -80,6 +80,14 @@ pub(crate) fn bare_repo_with_a_commit_on(dir: &Path, branch: &str, files: &[(&st
     oid
 }
 
+/// A real `git` command isolated from the host's Git configuration
+/// (decisions/0031).
+pub(crate) fn git_command() -> std::process::Command {
+    let mut command = std::process::Command::new("git");
+    git::isolate_test_git_command(&mut command);
+    command
+}
+
 /// A SHA-256 repo with one commit on `main` and a clean checkout.
 pub(crate) fn sha256_repo_with_a_commit(dir: &Path) {
     std::fs::write(dir.join("a.txt"), "a\n").unwrap();
@@ -99,7 +107,7 @@ pub(crate) fn sha256_repo_with_a_commit(dir: &Path) {
             "initial",
         ],
     ] {
-        let status = std::process::Command::new("git")
+        let status = git_command()
             .arg("-C")
             .arg(dir)
             .args(args)

@@ -1085,7 +1085,7 @@ mod tests {
         crate::testutil::sha256_repo_with_a_commit(dest_dir.path());
 
         let source_dir = tempdir().unwrap();
-        let cloned = std::process::Command::new("git")
+        let cloned = crate::testutil::git_command()
             .args(["clone", "--quiet"])
             .arg(dest_dir.path())
             .arg(source_dir.path())
@@ -1096,7 +1096,7 @@ mod tests {
         let config = write_config(&dest_dir.path().display().to_string(), &["main"]);
 
         let git_output = |args: &[&str]| {
-            let output = std::process::Command::new("git")
+            let output = crate::testutil::git_command()
                 .arg("-C")
                 .arg(source_dir.path())
                 .args(args)

@@ -54,7 +54,7 @@ fn refused_preflight_leaves_an_intent_to_add_entry_unstaged() {
     )
     .unwrap();
     std::fs::write(dir.path().join("empty.txt"), "").unwrap();
-    let added = std::process::Command::new("git")
+    let added = crate::testutil::git_command()
         .arg("-C")
         .arg(dir.path())
         .args(["add", "--intent-to-add", "empty.txt"])
@@ -87,7 +87,7 @@ fn collision_check_leaves_an_intent_to_add_entry_unstaged() {
     )
     .unwrap();
     std::fs::write(dir.path().join("empty.txt"), "").unwrap();
-    let added = std::process::Command::new("git")
+    let added = crate::testutil::git_command()
         .arg("-C")
         .arg(dir.path())
         .args(["add", "--intent-to-add", "empty.txt"])
