@@ -99,7 +99,8 @@ pub(super) fn preflight_local_source_branch(
             let mut status_options = git2::StatusOptions::new();
             status_options
                 .include_untracked(false)
-                .include_ignored(false);
+                .include_ignored(false)
+                .update_index(false);
             let statuses = repo.statuses(Some(&mut status_options))?;
             if !statuses.is_empty() {
                 anyhow::bail!(
@@ -126,7 +127,11 @@ pub(super) fn preflight_local_source_branch(
 /// dry-run mode. Compare the current HEAD tree with the target and reject an
 /// untracked or ignored path only when the target would write beneath it;
 /// unrelated local files remain untouched and are allowed.
-fn reject_colliding_untracked_paths(repo: &Repository, branch: &str, new_tip: Oid) -> Result<()> {
+pub(super) fn reject_colliding_untracked_paths(
+    repo: &Repository,
+    branch: &str,
+    new_tip: Oid,
+) -> Result<()> {
     let head_tree = repo
         .head()
         .context("resolving HEAD while checking untracked checkout collisions")?
@@ -163,7 +168,8 @@ fn reject_colliding_untracked_paths(repo: &Repository, branch: &str, new_tip: Oi
         .include_untracked(true)
         .include_ignored(true)
         .recurse_untracked_dirs(true)
-        .recurse_ignored_dirs(true);
+        .recurse_ignored_dirs(true)
+        .update_index(false);
     let statuses = repo
         .statuses(Some(&mut status_options))
         .context("checking untracked checkout collisions")?;

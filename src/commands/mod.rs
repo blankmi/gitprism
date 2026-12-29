@@ -7,9 +7,22 @@ pub mod setup;
 pub mod sync;
 
 use anyhow::Result;
+use git2::{ObjectFormat, Repository};
 
 use crate::marker::{self, StateKey};
 use crate::policy;
+
+/// Marker trailers and the git subprocess output parsers accept only SHA-1
+/// object IDs, so a SHA-256 repository must be refused before any mutation.
+pub(crate) fn ensure_sha1_object_format(repo: &Repository) -> Result<()> {
+    if repo.object_format() != ObjectFormat::Sha1 {
+        anyhow::bail!(
+            "gitprism only supports SHA-1 repositories; {} uses a different object format",
+            repo.path().display()
+        );
+    }
+    Ok(())
+}
 
 /// Where a command's two run-time secrets — the pair's HMAC key and the
 /// pinned policy digest — come from. Each is read on demand, at the exact

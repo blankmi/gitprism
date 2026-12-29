@@ -426,6 +426,7 @@ pub(crate) fn run_with_options(
             cwd.display()
         )
     })?;
+    crate::commands::ensure_sha1_object_format(&repo)?;
     let state_key = secrets.state_key()?;
     let source_root = repo
         .workdir()

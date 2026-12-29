@@ -56,6 +56,20 @@ fn run_with_reports_the_repository_error_for_a_wrong_cwd_not_the_key_or_pin_erro
 }
 
 #[test]
+fn run_rejects_a_sha256_repository() {
+    let dir = tempdir().unwrap();
+    crate::testutil::sha256_repo_with_a_commit(dir.path());
+
+    let error =
+        run(dir.path(), Path::new(".gitprism.toml")).expect_err("a SHA-256 repository must fail");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("only supports SHA-1 repositories"),
+        "expected the object-format error, got: {message}"
+    );
+}
+
+#[test]
 fn run_succeeds_without_a_source_url_when_nothing_needs_pushing_to_source() {
     let _guard = crate::config::ENV_VAR_LOCK.lock().unwrap();
     unsafe {
